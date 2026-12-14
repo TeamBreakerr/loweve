@@ -1,6 +1,6 @@
 // server/test/llm.test.js
 import assert from 'node:assert/strict';
-import { createLlmClient, parseJsonArray, LlmError } from '../src/llm/client.js';
+import { createLlmClient, parseJsonArray, parseJsonObject, LlmError } from '../src/llm/client.js';
 
 describe('llm/client', () => {
   it('isConfigured 需 baseUrl+apiKey+model 齐全', () => {
@@ -125,6 +125,37 @@ describe('llm/client', () => {
     });
     await assert.rejects(() => client.chat([]), LlmError);
     assert.equal(calls, 1, '相同长请求超时后不应立刻完整重跑');
+  });
+
+  // 下面几种都是 codex/gpt-6.3-astra 生成点评时真实出过的输出结尾
+  it('parseJsonObject 容错：收尾前多逗号', () => {
+    assert.deepEqual(parseJsonObject('{"A":{"review":"x","rating":null},"joint_note":"……都得回来。",\n}'),
+      { A: { review: 'x', rating: null }, joint_note: '……都得回来。' });
+    assert.deepEqual(parseJsonObject('{\n  "speaker_map": [\n    {"speaker": "1", "who": "A"},\n  ],\n  "joint_note": "z",\n  }\n}'),
+      { speaker_map: [{ speaker: '1', who: 'A' }], joint_note: 'z' });
+  });
+
+  it('parseJsonObject 容错：末尾多一个 } 或多一截，只取配平的第一段', () => {
+    assert.deepEqual(parseJsonObject('{"a":1,"joint_note":"……急切劲儿。"\n  }\n}'), { a: 1, joint_note: '……急切劲儿。' });
+    assert.deepEqual(parseJsonObject('{"A":{"review":"x"},"joint_note":"y","rating":null}}'),
+      { A: { review: 'x' }, joint_note: 'y', rating: null });
+    assert.deepEqual(parseJsonObject('{"a":1} 补充说明：{"b":2}'), { a: 1 });
+  });
+
+  it('parseJsonObject 容错：字符串里的逗号、括号、转义引号不动，裸换行转义', () => {
+    assert.deepEqual(parseJsonObject('{"t":"a, } b ] \\" c\nd",}'), { t: 'a, } b ] " c\nd' });
+  });
+
+  it('parseJsonObject 截断、乱码、数组仍然失败', () => {
+    assert.throws(() => parseJsonObject('{"a":"被截断'), LlmError);
+    assert.throws(() => parseJsonObject('{"a": 1, "b": }'), LlmError);
+    assert.throws(() => parseJsonObject('抱歉我做不到'), LlmError);
+    assert.throws(() => parseJsonObject('[1]'), LlmError);
+  });
+
+  it('parseJsonArray 容错：多逗号、多一个 ]', () => {
+    assert.deepEqual(parseJsonArray('[{"a":1},{"b":2},]'), [{ a: 1 }, { b: 2 }]);
+    assert.deepEqual(parseJsonArray('[1,2]]'), [1, 2]);
   });
 
   it('parseJsonArray 剥 fence + 截取数组', () => {

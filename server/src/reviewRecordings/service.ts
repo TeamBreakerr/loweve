@@ -300,15 +300,27 @@ export function createReviewRecordingProcessor({ db, asr, llm, recordingDir, pol
     const fixedMap = parseJson(row.speaker_map_json) as SpeakerMap | null;
     const { title, year } = workLabel(row);
     const messages = buildReviewMessages({ title, year, ...names(), turns, speakerMap: fixedMap });
-    let content: string;
+    let useFormat = true;
+    const generate = async () => {
+      if (useFormat) {
+        try {
+          return await llm.chat(messages, { responseFormat: REVIEW_DRAFT_FORMAT });
+        } catch (e) {
+          // 设置页可以换成不认 response_format 的端点（直接 400），这时退回只靠提示词约束
+          if (!(e instanceof LlmError && e.code === 'llm_http' && e.status === 400)) throw e;
+          useFormat = false;
+        }
+      }
+      return llm.chat(messages);
+    };
     try {
-      content = await llm.chat(messages, { responseFormat: REVIEW_DRAFT_FORMAT });
+      return normalizeDraft(parseJsonObject(await generate()), turns, fixedMap);
     } catch (e) {
-      // 设置页可以换成不认 response_format 的端点（直接 400），这时退回只靠提示词约束
-      if (!(e instanceof LlmError && e.code === 'llm_http' && e.status === 400)) throw e;
-      content = await llm.chat(messages);
+      // 容错解析也救不回来的输出（同一段转写偶尔连错），自动再生成一次；还不行再交给页面上的「重试」
+      if (!(e instanceof LlmError && e.code === 'llm_parse')) throw e;
+      updateRecording(db, row.id, { stage_message: '生成的点评格式不对，自动重新生成中…' });
+      return normalizeDraft(parseJsonObject(await generate()), turns, fixedMap);
     }
-    return normalizeDraft(parseJsonObject(content), turns, fixedMap);
   }
 
   async function process(id: number) {

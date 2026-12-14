@@ -266,13 +266,36 @@ describe('点评室路由与后台处理', () => {
     assert.equal(row.status, 'error');
     assert.equal(row.error, 'llm_parse');
     assert.ok(row.transcript_json);
+    assert.equal(llm.calls.length, 2);   // 解析失败先自动再生成一次，两次都不行才报错
 
     const retried = await request(app).post(`/api/recordings/${body.id}/retry`).set('Cookie', 'loweve_user_id=1');
     assert.equal(retried.body.status, 'summarizing');
     await recordings.run(body.id);
     assert.equal(asr.calls.submit.length, 1);
     assert.equal(asr.calls.transcript, 1);
-    assert.equal(llm.calls.length, 2);
+    assert.equal(llm.calls.length, 4);
+  });
+
+  it('生成的点评格式修不好时自动再生成一次，第二次好了就直接 ready', async () => {
+    const replies = ['{"A": {"review": "被截断', JSON.stringify({ speaker_map: [{ speaker: '1', who: 'A' }, { speaker: '2', who: 'B' }], A: { review: 'a', rating: 8 }, B: { review: 'b', rating: null }, joint_note: 'n' })];
+    const stages: string[] = [];
+    let recId = 0;
+    const llm = {
+      async chat() {
+        stages.push(getRecording(db, recId)?.stage_message);
+        return replies.shift();
+      },
+    };
+    const { app, recordings, sessionId } = setup({ llm });
+    const { body } = await upload(app, sessionId);
+    recId = body.id;
+    await recordings.run(body.id);
+    const row = getRecording(db, body.id);
+    assert.equal(row.status, 'ready');
+    assert.equal(replies.length, 0);
+    assert.equal(stages[1], '生成的点评格式不对，自动重新生成中…');
+    assert.deepEqual(JSON.parse(row.draft_json).speaker_map, { 1: 1, 2: 2 });
+    assert.equal(JSON.parse(row.draft_json).a.rating, 8);
   });
 
   it('换说话人重新生成：保存确认的对应并写进提示词；处理中不能再提交', async () => {

@@ -12,34 +12,66 @@ export class LlmError extends Error {
   }
 }
 
-// 健壮解析：剥 ```json fence、截首个 [ … 末个 ]、JSON.parse，必须是数组
-export function parseJsonArray(text: any) {
+// 模型手写的 JSON 常有小毛病：} ] 前多一个逗号、末尾多一个 } 或多出一截、字符串里直接换行。
+// 接口也未必真按 response_format 强制格式（如 magpie 的 codex 通道），所以解析这边要兜得住：
+// 先按原样解析；不行再逐字扫一遍（跳过字符串内部），去掉收尾前多余的逗号、把字符串里的裸换行转义，
+// 只取从第一个开括号起括号配平的那一段，后面多出来的一概不要。被截断（配不平）的仍然算失败。
+function scanBalanced(t: string, start: number): string | null {
+  let out = '';
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < t.length; i++) {
+    const ch = t[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      else if (ch === '\n') { out += '\\n'; continue; }
+      else if (ch === '\r') { out += '\\r'; continue; }
+      else if (ch === '\t') { out += '\\t'; continue; }
+      out += ch;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === '{' || ch === '[') depth++;
+    else if (ch === '}' || ch === ']') {
+      let j = out.length - 1;
+      while (j >= 0 && /\s/.test(out[j])) j--;
+      if (out[j] === ',') out = out.slice(0, j) + out.slice(j + 1);
+      out += ch;
+      if (--depth === 0) return out;
+      continue;
+    }
+    out += ch;
+  }
+  return null;
+}
+
+function parseLenient(text: any, open: '{' | '[') {
   if (typeof text !== 'string') throw new LlmError('llm_parse');
   let t = text.trim();
   const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence) t = fence[1].trim();
-  const start = t.indexOf('[');
-  const end = t.lastIndexOf(']');
+  const start = t.indexOf(open);
+  const end = t.lastIndexOf(open === '{' ? '}' : ']');
   if (start === -1 || end === -1 || end < start) throw new LlmError('llm_parse');
-  let arr: any;
-  try { arr = JSON.parse(t.slice(start, end + 1)); }
-  catch { throw new LlmError('llm_parse'); }
+  try { return JSON.parse(t.slice(start, end + 1)); } catch { /* 修一修再试 */ }
+  const repaired = scanBalanced(t, start);
+  if (repaired == null) throw new LlmError('llm_parse');
+  try { return JSON.parse(repaired); } catch { throw new LlmError('llm_parse'); }
+}
+
+// 健壮解析：剥 ```json fence、从首个 [ 起取数组（容错见上），必须是数组
+export function parseJsonArray(text: any) {
+  const arr = parseLenient(text, '[');
   if (!Array.isArray(arr)) throw new LlmError('llm_parse');
   return arr;
 }
 
-// 同上，取首个 { … 末个 } 解析，必须是普通对象（非数组）
+// 同上，从首个 { 起取对象，必须是普通对象（非数组）
 export function parseJsonObject(text: any) {
-  if (typeof text !== 'string') throw new LlmError('llm_parse');
-  let t = text.trim();
-  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fence) t = fence[1].trim();
-  const start = t.indexOf('{');
-  const end = t.lastIndexOf('}');
-  if (start === -1 || end === -1 || end < start) throw new LlmError('llm_parse');
-  let obj: any;
-  try { obj = JSON.parse(t.slice(start, end + 1)); }
-  catch { throw new LlmError('llm_parse'); }
+  const obj = parseLenient(text, '{');
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new LlmError('llm_parse');
   return obj;
 }
