@@ -40,6 +40,20 @@ describe('llm/client', () => {
     assert.equal(bodies[2].reasoning_effort, 'high');
   });
 
+  it('传了 responseFormat 才带 response_format', async () => {
+    const bodies: any[] = [];
+    const fakeFetch = async (_url: any, opts: any) => {
+      bodies.push(JSON.parse(opts.body));
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{}' } }] }) };
+    };
+    const client = createLlmClient({ baseUrl: 'http://p/v1', apiKey: 'K', model: 'm', fetch: fakeFetch });
+    const format = { type: 'json_schema', json_schema: { name: 'x', strict: true, schema: { type: 'object' } } };
+    await client.chat([], { responseFormat: format });
+    await client.chat([]);
+    assert.deepEqual(bodies[0].response_format, format);
+    assert.equal(Object.hasOwn(bodies[1], 'response_format'), false);
+  });
+
   it('chat 使用 SSE 流式请求，只拼接最终 content 并忽略 reasoning_content', async () => {
     let captured: any;
     const encoder = new TextEncoder();

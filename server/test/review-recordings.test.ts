@@ -7,7 +7,7 @@ import { createApp } from '../src/app.js';
 import { makeTestDb, makeFakeTmdb } from './helpers.js';
 import { createAsrClient, extractTranscript, parseTranscriptMarkdown } from '../src/asr/client.js';
 import {
-  buildReviewMessages, createReviewRecordingProcessor, getRecording, normalizeDraft,
+  buildReviewMessages, createReviewRecordingProcessor, getRecording, normalizeDraft, REVIEW_DRAFT_FORMAT,
 } from '../src/reviewRecordings/service.js';
 import { parseJsonObject } from '../src/llm/client.js';
 
@@ -54,7 +54,8 @@ function fakeLlm(reply: any = {
   joint_note: '两人聊了结尾和节奏。',
 }) {
   const calls: any[] = [];
-  return { calls, async chat(messages: any) { calls.push(messages); return typeof reply === 'string' ? reply : '```json\n' + JSON.stringify(reply) + '\n```'; } };
+  const options: any[] = [];
+  return { calls, options, async chat(messages: any, opts?: any) { calls.push(messages); options.push(opts); return typeof reply === 'string' ? reply : '```json\n' + JSON.stringify(reply) + '\n```'; } };
 }
 
 describe('asr 结果解析', () => {
@@ -135,6 +136,15 @@ describe('点评草稿归一', () => {
     assert.equal(d.a.rating, 9);
   });
 
+  it('结构化输出的数组形式 speaker_map 也认；标签带「说话人」前缀也行', () => {
+    const d = normalizeDraft({
+      speaker_map: [{ speaker: '说话人1', who: 'B' }, { speaker: '2', who: 'A' }, { speaker: '3', who: null }],
+      A: { review: 'x', rating: null }, B: { review: 'y', rating: 7 }, joint_note: 'z',
+    }, [...TURNS, { speaker: '3', start: 20, text: '（电影原声）' }]);
+    assert.deepEqual(d.speaker_map, { 1: 2, 2: 1, 3: null });
+    assert.equal(d.b.rating, 7);
+  });
+
   it('确认过的对应优先于模型输出', () => {
     const d = normalizeDraft({ speaker_map: { 1: 'A', 2: 'B' } }, TURNS, { 1: 2, 2: 1 });
     assert.deepEqual(d.speaker_map, { 1: 2, 2: 1 });
@@ -196,6 +206,27 @@ describe('点评室路由与后台处理', () => {
     assert.equal(asr.calls.submit[0].filePath, path.join(dir, row.file_name));
     assert.equal(asr.calls.submit[0].filename, `loweve-movie${workId}-rec${row.id}.webm`);
     assert.match(llm.calls[0][1].content, /A = ff，B = xsq/);
+    assert.deepEqual(llm.options[0], { responseFormat: REVIEW_DRAFT_FORMAT });
+  });
+
+  it('端点不认 response_format（400）时退回不带它再生成一次', async () => {
+    const { LlmError } = await import('../src/llm/client.js');
+    const options: any[] = [];
+    const llm = {
+      async chat(_messages: any, opts?: any) {
+        options.push(opts);
+        if (opts?.responseFormat) throw new LlmError('llm_http', 400, { error: { message: 'response_format not supported' } });
+        return JSON.stringify({ speaker_map: { 1: 'A', 2: 'B' }, A: { review: 'a', rating: null }, B: { review: 'b', rating: null }, joint_note: 'n' });
+      },
+    };
+    const { app, recordings, sessionId } = setup({ llm });
+    const { body } = await upload(app, sessionId);
+    await recordings.run(body.id);
+    const row = getRecording(db, body.id);
+    assert.equal(row.status, 'ready');
+    assert.equal(options.length, 2);
+    assert.equal(options[1], undefined);
+    assert.deepEqual(JSON.parse(row.draft_json).speaker_map, { 1: 1, 2: 2 });
   });
 
   it('上传校验：未登录 401、非音频 415、空文件 400、记录不存在 404', async () => {

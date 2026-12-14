@@ -113,7 +113,7 @@ export function buildReviewMessages({ title, year, nameA, nameB, turns, speakerM
     ? '说话人和人的对应已经由他们确认，请严格按此对应，不要改：' + speakers.map(s => {
       const who = speakerMap[s];
       return `说话人${s} = ${who === 1 ? `${nameA}（A）` : who === 2 ? `${nameB}（B）` : '忽略（不是他们俩）'}`;
-    }).join('；') + '。speaker_map 原样照抄这个对应。'
+    }).join('；') + '。speaker_map 原样照抄这个对应（忽略的写 null）。'
     : '先判断转写里哪个说话人是谁：看互相的称呼、自我介绍、谈到自己的经历和口头禅；实在判断不了，就按发言多少把最主要的两位分给 A、B。'
       + '和讨论无关的声音（电影原声、旁人、电视）标 null。机器分离可能把同一个人拆成两个标签，这时两个标签都指向同一个人。';
 
@@ -129,7 +129,8 @@ export function buildReviewMessages({ title, year, nameA, nameB, turns, speakerM
     fixed,
     '',
     '输出格式：',
-    '{"speaker_map": {"<说话人标签>": "A" | "B" | null}, "A": {"review": "…", "rating": 整数或null}, "B": {"review": "…", "rating": 整数或null}, "joint_note": "…"}',
+    '{"speaker_map": [{"speaker": "<说话人标签，只写数字>", "who": "A" | "B" | null}, …], "A": {"review": "…", "rating": 整数或null}, "B": {"review": "…", "rating": 整数或null}, "joint_note": "…"}',
+    '- speaker_map：转写里出现的每个说话人标签各一项。',
     '',
     '要求：',
     `- review：分别以 ${nameA}、${nameB} 自己的第一人称写总结式点评，按聊到的话题分成 2–4 个自然段，每段 2–4 句、只讲一件事（比如总体感受和打分、喜欢和不喜欢的地方、对结尾或某段情节的看法），段与段之间空一行（JSON 字符串里写 \\n\\n）。保留他自己的观点、举的具体例子和说话的味道；不要把对方的观点算到他头上。他几乎没表态时就只写一段短的，如实反映。`,
@@ -139,6 +140,35 @@ export function buildReviewMessages({ title, year, nameA, nameB, turns, speakerM
   ].join('\n');
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
+
+// 结构化输出（response_format: json_schema 严格模式）：模型在解码时就被约束成合法 JSON，
+// 不会再出现结尾多逗号之类的格式错误。严格模式要求键名固定，所以 speaker_map 用数组而不是以标签为键的对象。
+const SIDE_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['review', 'rating'],
+  properties: { review: { type: 'string' }, rating: { type: ['integer', 'null'] } },
+};
+export const REVIEW_DRAFT_FORMAT = {
+  type: 'json_schema',
+  json_schema: {
+    name: 'review_draft',
+    strict: true,
+    schema: {
+      type: 'object', additionalProperties: false, required: ['speaker_map', 'A', 'B', 'joint_note'],
+      properties: {
+        speaker_map: {
+          type: 'array',
+          items: {
+            type: 'object', additionalProperties: false, required: ['speaker', 'who'],
+            properties: { speaker: { type: 'string' }, who: { type: ['string', 'null'], enum: ['A', 'B', null] } },
+          },
+        },
+        A: SIDE_SCHEMA,
+        B: SIDE_SCHEMA,
+        joint_note: { type: 'string' },
+      },
+    },
+  },
+};
 
 function normRating(v: any): number | null {
   if (v == null || v === '') return null;
@@ -170,7 +200,11 @@ export function normalizeDraft(raw: any, turns: TranscriptTurn[], fixedMap?: Spe
   if (fixedMap) {
     speakerMap = Object.fromEntries(speakers.map(s => [s, fixedMap[s] ?? null])) as SpeakerMap;
   } else {
-    const given = raw?.speaker_map && typeof raw.speaker_map === 'object' ? raw.speaker_map : {};
+    // 数组形式（结构化输出）[{speaker, who}] 和旧的对象形式 {标签: who} 都认
+    const sm = raw?.speaker_map;
+    const given = Array.isArray(sm)
+      ? Object.fromEntries(sm.filter((e: any) => e && e.speaker != null).map((e: any) => [String(e.speaker).replace(/^说话人/, '').trim(), e.who]))
+      : sm && typeof sm === 'object' ? sm : {};
     const toSide = (v: any): UserSide | null => (v === 'A' || v === 'a' || v === 1) ? 1 : (v === 'B' || v === 'b' || v === 2) ? 2 : null;
     speakerMap = Object.fromEntries(speakers.map(s => [s, toSide(given[s] ?? given[`说话人${s}`])])) as SpeakerMap;
     if (!Object.values(speakerMap).some(v => v != null)) speakerMap = fallbackSpeakerMap(turns);
@@ -265,7 +299,15 @@ export function createReviewRecordingProcessor({ db, asr, llm, recordingDir, pol
   async function summarize(row: any, turns: TranscriptTurn[]) {
     const fixedMap = parseJson(row.speaker_map_json) as SpeakerMap | null;
     const { title, year } = workLabel(row);
-    const content = await llm.chat(buildReviewMessages({ title, year, ...names(), turns, speakerMap: fixedMap }));
+    const messages = buildReviewMessages({ title, year, ...names(), turns, speakerMap: fixedMap });
+    let content: string;
+    try {
+      content = await llm.chat(messages, { responseFormat: REVIEW_DRAFT_FORMAT });
+    } catch (e) {
+      // 设置页可以换成不认 response_format 的端点（直接 400），这时退回只靠提示词约束
+      if (!(e instanceof LlmError && e.code === 'llm_http' && e.status === 400)) throw e;
+      content = await llm.chat(messages);
+    }
     return normalizeDraft(parseJsonObject(content), turns, fixedMap);
   }
 

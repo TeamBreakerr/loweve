@@ -90,14 +90,19 @@ export function createLlmClient({ baseUrl, apiKey, model, reasoningEffort, resol
     }
   }
 
-  async function chat(messages: any, options: { timeoutMs?: number } = {}) {
+  // responseFormat 原样作为 response_format 发出（如 json_schema 严格模式，让模型只能吐出合法 JSON）
+  async function chat(messages: any, options: { timeoutMs?: number; responseFormat?: any } = {}) {
     const cfg = getCfg();
     if (!ready(cfg)) throw new LlmError('llm_unconfigured');
     // 流式消费让代理尽早交付响应头，并避免把大量 reasoning_content 缓存在内存里。
     // 最终仍只返回完整 content，保持上层 JSON 校验接口不变。
     // 推理深度只在配置了才传：不认识这个字段的端点不受影响
     const effort = String(cfg.reasoningEffort || '').trim();
-    const body = JSON.stringify({ model: cfg.model, messages, stream: true, ...(effort ? { reasoning_effort: effort } : {}) });
+    const body = JSON.stringify({
+      model: cfg.model, messages, stream: true,
+      ...(effort ? { reasoning_effort: effort } : {}),
+      ...(options.responseFormat ? { response_format: options.responseFormat } : {}),
+    });
     const attempts = [0, 1];
     let lastErr: any;
     const requestTimeoutMs = Math.max(1, Math.min(timeoutMs, options.timeoutMs ?? timeoutMs));
