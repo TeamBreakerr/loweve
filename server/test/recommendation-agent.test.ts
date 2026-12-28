@@ -21,6 +21,25 @@ function scripted(turns: any[], inspect?: (messages: any[], index: number) => vo
 const options = { domain: 'movie' as const, userPrompt: '按我们口味找电影', messages: [] };
 
 describe('推荐检索 agent', () => {
+  it('慢速模型超过原总时限仍可检索并完成推荐', async () => {
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    try {
+      const turns = [discover(), finish()];
+      const result = await runRecommendationAgent({
+        llm: { chat: async (_messages: any[], opts: any) => {
+          assert.equal(opts.timeoutMs, null);
+          now += 600_000;
+          return JSON.stringify(turns.shift());
+        } },
+        tmdb: { discover: async () => ({ total: 1, results: [movie(1)] }) },
+      }, options);
+      assert.equal(result.items[0].id, 'tmdb:movie:1');
+      assert.equal(turns.length, 0);
+    } finally { Date.now = realNow; }
+  });
+
   it('先获取资源、再补查详情、最后选取候选；评分来自接口', async () => {
     let searches = 0;
     const deps = {
@@ -159,7 +178,7 @@ describe('推荐检索 agent', () => {
   it('空结果和重复工具循环最终终止，不回退为模型猜测', async () => {
     let calls = 0;
     await assert.rejects(runRecommendationAgent({ llm: { chat: async () => { calls++; return JSON.stringify(discover()); } },
-      tmdb: { discover: async () => ({ total: 0, results: [] }) } }, options), /检索未在预算内完成/);
+      tmdb: { discover: async () => ({ total: 0, results: [] }) } }, options), /检索达到轮次上限仍未完成/);
     assert.equal(calls, 8);
   });
 

@@ -33,24 +33,16 @@ export const useRecos = defineStore('recos', () => {
     else stopPoll();
   }
 
-  // stale=true 表示后端秒回了旧批次、新批次在后台生成中；每 8s 静默 GET 一次直到换上新批，
-  // 封顶 40 次（~5 分钟，覆盖 LLM 150s 超时×2 重试）防 LLM 持续故障时空转。
+  // 后台生成期间每 8s 查询一次，直到服务端返回完成或失败，不按等待时长中止。
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
-  let polls = 0;
   function stopPoll() {
     if (pollTimer) clearTimeout(pollTimer);
     pollTimer = null;
-    polls = 0;
   }
   function schedulePoll() {
     if (pollTimer) return;
-    if (polls >= 40) {
-      generating.value = false;
-      error.value = 'generation_timeout';
-      return;
-    }
     pollTimer = setTimeout(async () => {
-      pollTimer = null; polls++;
+      pollTimer = null;
       try { apply(await api('/api/recos')); } catch { schedulePoll(); }
     }, 8000);
   }
@@ -72,7 +64,12 @@ export const useRecos = defineStore('recos', () => {
   async function custom(prompt: any) {
     loading.value = true;
     try { apply(await api('/api/recos/custom', { method: 'POST', body: JSON.stringify({ prompt }) })); }
-    catch (e) { error.value = e.body?.error || e.message; errorMessage.value = e.body?.message || null; }
+    catch (e) {
+      // 反向代理先等不及断开（504）时，服务端仍会把这一批生成完并落为当前批次；
+      // HTTP/2 没有状态文字，不单独处理页面就毫无提示
+      error.value = e.status === 504 ? 'generation_timeout' : e.body?.error || e.message;
+      errorMessage.value = e.body?.message || null;
+    }
     finally { loading.value = false; }
   }
 

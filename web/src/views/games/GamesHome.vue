@@ -70,7 +70,7 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
       <div class="game-intent"><svg viewBox="0 0 24 24"><path d="M8 8h8a5 5 0 0 1 4.7 6.7l-1 2.8a2 2 0 0 1-3.3.8L14 16h-4l-2.4 2.3a2 2 0 0 1-3.3-.8l-1-2.8A5 5 0 0 1 8 8Z"/><path d="M7 12v4M5 14h4M17 13h.01M19 15h.01"/></svg><input v-model="intent" @keyup.enter="submitIntent" placeholder="例如「本地双人解谜」「允许单人 RPG」「看看未发售期待作」"/><button :disabled="recos.loading || recos.generating" @click="submitIntent">推荐<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button></div>
       <div v-if="recos.loading || recos.generating" class="game-loading"><span class="game-loading__pad">✦</span>{{ recos.generating ? '新一批游戏正在后台匹配，当前推荐仍可浏览…' : '正在读取你们的游戏口味…' }}</div>
       <p v-if="recos.error && recos.items.length" class="game-error-note">
-        {{ recos.errorMessage || (recos.error === 'generation_timeout' ? '生成时间过长，已保留上一批推荐，请稍后重试。'
+        {{ recos.errorMessage || (recos.error === 'generation_timeout' ? '这次生成比较久，后台还在继续，过几分钟刷新页面看看。'
          : recos.error === 'custom_empty' ? '没找到符合这条要求的游戏，已保留当前推荐，换个说法试试？'
          : '推荐更新失败，已保留上一批推荐，请稍后重试。') }}
       </p>

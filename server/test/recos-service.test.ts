@@ -146,7 +146,7 @@ describe('recos/service', () => {
     assert.equal(out.items.length, 3);
   });
 
-  it('首轮只验证出 7 条且补充轮预算不足时，新批次仍固定交付 9 条', async () => {
+  it('首轮超过原时间预算且只有7条时，仍调用补充轮交付9条新推荐', async () => {
     const initial = await generateStanding(db, deps({ chat: async () => mkChat(101, 9) }), {});
     const realNow = Date.now;
     let now = 1_000;
@@ -155,16 +155,17 @@ describe('recos/service', () => {
     try {
       const d = deps({ chat: async () => {
         calls++;
-        now += 121_000;
-        return mkChat(201, 7);
+        now += 600_000;
+        return calls === 1 ? mkChat(201, 7) : mkChat(301, 2);
       } });
       const out = await generateStanding(db, d, {});
-      assert.equal(calls, 1);
+      assert.equal(calls, 2);
       assert.notEqual(out.batch_id, initial.batch_id);
       assert.equal(out.items.length, 9);
       assert.equal(new Set(out.items.map((item: any) => item.work_id)).size, 9);
       assert.deepEqual(out.items.slice(0, 7).map((item: any) => item.title),
         [...Array(7)].map((_, i) => `片${201 + i}`));
+      assert.deepEqual(out.items.slice(7).map((item: any) => item.title), ['片301', '片302']);
     } finally {
       Date.now = realNow;
     }

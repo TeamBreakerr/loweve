@@ -158,6 +158,24 @@ describe('llm/client', () => {
     assert.deepEqual(parseJsonArray('[1,2]]'), [1, 2]);
   });
 
+  it('显式取消超时后，慢速流式响应超过默认期限仍能完成', async () => {
+    const encoder = new TextEncoder();
+    const client = createLlmClient({
+      baseUrl: 'http://p/v1', apiKey: 'k', model: 'm', timeoutMs: 5,
+      fetch: async (_url: any, opts: any) => new Response(new ReadableStream({
+        start(controller) {
+          opts.signal.addEventListener('abort', () => controller.error(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+          setTimeout(() => {
+            if (opts.signal.aborted) return;
+            controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"[]"}}]}\n\ndata: [DONE]\n\n'));
+            controller.close();
+          }, 30);
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } }),
+    });
+    assert.equal(await client.chat([], { timeoutMs: null }), '[]');
+  });
+
   it('parseJsonArray 剥 fence + 截取数组', () => {
     assert.deepEqual(parseJsonArray('```json\n[{"a":1}]\n```'), [{ a: 1 }]);
     assert.deepEqual(parseJsonArray('前言 [1,2,3] 后语'), [1, 2, 3]);

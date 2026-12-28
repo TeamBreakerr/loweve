@@ -123,7 +123,8 @@ export function createLlmClient({ baseUrl, apiKey, model, reasoningEffort, resol
   }
 
   // responseFormat 原样作为 response_format 发出（如 json_schema 严格模式，让模型只能吐出合法 JSON）
-  async function chat(messages: any, options: { timeoutMs?: number; responseFormat?: any } = {}) {
+  // timeoutMs 传 null 表示不设客户端超时
+  async function chat(messages: any, options: { timeoutMs?: number | null; responseFormat?: any } = {}) {
     const cfg = getCfg();
     if (!ready(cfg)) throw new LlmError('llm_unconfigured');
     // 流式消费让代理尽早交付响应头，并避免把大量 reasoning_content 缓存在内存里。
@@ -137,11 +138,12 @@ export function createLlmClient({ baseUrl, apiKey, model, reasoningEffort, resol
     });
     const attempts = [0, 1];
     let lastErr: any;
-    const requestTimeoutMs = Math.max(1, Math.min(timeoutMs, options.timeoutMs ?? timeoutMs));
+    // 推荐生成显式传 null：等待模型完成，不受客户端默认超时限制。
+    const requestTimeoutMs = options.timeoutMs === null ? null : Math.max(1, Math.min(timeoutMs, options.timeoutMs ?? timeoutMs));
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 循环仅用于控制重试次数，不需要下标，非死代码
     for (const i of attempts) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), requestTimeoutMs);
+      const timer = requestTimeoutMs === null ? null : setTimeout(() => ctrl.abort(), requestTimeoutMs);
       try {
         const endpoint = String(cfg.baseUrl).replace(/\/+$/, '');
         const res = await fetch(`${endpoint}/chat/completions`, {
@@ -171,7 +173,7 @@ export function createLlmClient({ baseUrl, apiKey, model, reasoningEffort, resol
         // 相同长提示在超时后立刻完整重跑只会把一次等待放大成两次；超时交给用户显式重试。
         if (lastErr.code === 'llm_timeout') throw lastErr;
       } finally {
-        clearTimeout(timer);
+        if (timer !== null) clearTimeout(timer);
       }
     }
     throw lastErr;

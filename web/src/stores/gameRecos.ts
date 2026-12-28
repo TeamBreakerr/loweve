@@ -16,11 +16,10 @@ export const useGameRecos = defineStore('game-recos', () => {
   const errorMessage = ref<string | null>(null);
   const discovery = ref<{ note: string } | null>(null);
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
-  let polls = 0;
 
   function stopPoll() {
     if (pollTimer) clearTimeout(pollTimer);
-    pollTimer = null; polls = 0;
+    pollTimer = null;
   }
   function apply(data: any) {
     items.value = data.items || [];
@@ -33,16 +32,20 @@ export const useGameRecos = defineStore('game-recos', () => {
   }
   function schedulePoll() {
     if (pollTimer) return;
-    if (polls >= 40) { generating.value = false; error.value = 'generation_timeout'; return; }
     pollTimer = setTimeout(async () => {
-      pollTimer = null; polls++;
+      pollTimer = null;
       try { apply(await api('/api/games/recos')); } catch { schedulePoll(); }
     }, 8000);
   }
   async function call(url: string, opts: RequestInit = {}) {
     loading.value = true;
     try { apply(await api(url, opts)); }
-    catch (e) { error.value = e.body?.error || e.message; errorMessage.value = e.body?.message || null; }
+    catch (e) {
+      // 反向代理先等不及断开（504）时，服务端仍会把这一批生成完并落为当前批次；
+      // HTTP/2 没有状态文字，不单独处理页面就毫无提示
+      error.value = e.status === 504 ? 'generation_timeout' : e.body?.error || e.message;
+      errorMessage.value = e.body?.message || null;
+    }
     finally { loading.value = false; }
   }
   const load = () => call('/api/games/recos');

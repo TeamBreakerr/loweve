@@ -12,8 +12,6 @@ import {
 
 const ASK = 30;     // 首轮多给缓冲，抵消已看/避雷/重复项的硬过滤
 const SHOW = 9;     // 展示至多 9 条：1 大卡 + 2 中卡 + 6 小卡（小卡铺满一行）
-const GENERATION_LLM_BUDGET_MS = 150_000;
-const MIN_SUPPLEMENT_BUDGET_MS = 30_000;
 
 const READ_SQL = `
   SELECT r.id, r.reason, r.work_id, w.tmdb_type,
@@ -182,7 +180,6 @@ export function ensureStandingBatchSize(db: any, batchId: string | null) {
 export async function generateStanding(db: any, deps: any,
   { userPrompt = null, background = false }: { userPrompt?: string | null; background?: boolean } = {}) {
   const ctx = gatherContext(db);
-  const llmDeadline = Date.now() + GENERATION_LLM_BUDGET_MS;
   const batch_id = nextBatchId();
   const rec_type = userPrompt ? 'custom' : 'standing';
   const previousBatchId = getStandingBatchId(db);
@@ -198,14 +195,11 @@ export async function generateStanding(db: any, deps: any,
   // 命中已看过/避雷池、TMDB 核实失败都会掉条目；掉到不足 SHOW 就再问一轮补齐，两轮封顶。
   // 健康情况下首轮就够，不产生额外 LLM 调用。
   for (let round = 0; round < 2 && shown < showLimit; round++) {
-    const remainingMs = llmDeadline - Date.now();
-    // 首轮过慢时不再开启补充轮；已有结果直接交付，避免总耗时重新膨胀到两倍。
-    if (round > 0 && remainingMs < MIN_SUPPLEMENT_BUDGET_MS) break;
     const messages = buildMessages({ ...ctx, avoidTitles: [...ctx.avoidTitles, ...extraAvoid], userPrompt });
     let items: any[];
     try {
       const result = await (deps.recommendationAgent || runRecommendationAgent)(deps, {
-        domain: 'movie', userPrompt, messages, known: ctx.knownKeys, timeoutMs: remainingMs,
+        domain: 'movie', userPrompt, messages, known: ctx.knownKeys,
       });
       items = result.items.slice(0, ASK);
       showLimit = userPrompt ? result.requested : SHOW;

@@ -218,14 +218,12 @@ export async function generateGameStanding(db: any, deps: any,
   let shown = 0;
   let showLimit = SHOW;
   let ordered = false;
-  const deadline = Date.now() + 150_000;
 
   for (let round = 0; round < 2 && shown < showLimit; round++) {
-    if (round > 0 && deadline - Date.now() < 30_000) break;
     const messages = buildGameMessages({ ...ctx, avoidTitles: [...ctx.avoidTitles, ...extraAvoid], userPrompt });
     let items: any[];
     try {
-      const result = await (deps.recommendationAgent || runRecommendationAgent)(deps, { domain: 'game', userPrompt, messages, known: ctx.knownIdentities, timeoutMs: deadline - Date.now() });
+      const result = await (deps.recommendationAgent || runRecommendationAgent)(deps, { domain: 'game', userPrompt, messages, known: ctx.knownIdentities });
       items = result.items.slice(0, ASK);
       showLimit = userPrompt ? result.requested : SHOW;
       ordered = Boolean(result.ordered);
