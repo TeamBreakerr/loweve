@@ -77,16 +77,16 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
       <p v-if="recos.error && !recos.items.length && !recos.loading" class="game-empty">{{ recos.errorMessage || (recos.error === 'llm_unconfigured' ? 'AI 推荐尚未启用，可先手动添加游戏。' : '游戏推荐暂时不可用，请稍后重试。') }}</p>
 
       <template v-if="recos.items.length">
-        <div class="game-rank-top">
+        <div class="game-rank-top" :class="{ 'is-solo': recos.items.length === 1, 'is-pair': recos.items.length === 2 }">
           <article :title="recommendationTooltip(hero)" v-if="hero" class="game-rank game-rank--hero">
             <span class="game-rank__num">01</span><GamePoster :url="hero.poster_url" :fallback="hero.header_url" :state="hero.release_state" @click="work(hero.work_id)" />
-            <div class="game-rank__body"><span class="game-rank__label">TOP MATCH</span><h3 @click="work(hero.work_id)">{{ hero.title }}</h3><GameContentBadge :work="hero"/><p v-if="hero.original_title" class="game-rank__original">{{ hero.original_title }}</p><div class="game-reco-facts"><span v-for="fact in facts(hero)" :key="fact">{{ fact }}</span></div><div class="game-rank__meta"><GameRating :work="hero"/><GamePrice :work="hero"/><span v-if="hero.supports_together" class="game-chip">双人可玩</span></div><div class="game-rank__reason"><span>WHY THIS GAME</span><RecommendationReason :text="recommendationReason(hero)" :work-title="hero.title" /><small v-if="hero.confidence_note">{{ hero.confidence_note }}</small></div><div class="game-rank__actions"><FeedbackBtns want-label="想和你一起玩" seen-label="玩过" @want="feedback(hero,'want')" @no="feedback(hero,'no')" @seen="feedback(hero,'seen')"/></div></div>
+            <div class="game-rank__body"><div class="game-rank__info"><span class="game-rank__label">TOP MATCH</span><h3 @click="work(hero.work_id)">{{ hero.title }}</h3><GameContentBadge :work="hero"/><p v-if="hero.original_title" class="game-rank__original">{{ hero.original_title }}</p><div class="game-rank__tags"><div class="game-reco-facts"><span v-for="fact in facts(hero)" :key="fact">{{ fact }}</span></div><div class="game-rank__meta"><GameRating :work="hero"/><GamePrice :work="hero"/><span v-if="hero.supports_together" class="game-chip">双人可玩</span></div></div></div><div class="game-rank__reason"><span>WHY THIS GAME</span><RecommendationReason :text="recommendationReason(hero)" :work-title="hero.title" /><small v-if="hero.confidence_note">{{ hero.confidence_note }}</small></div><div class="game-rank__actions"><FeedbackBtns want-label="想和你一起玩" seen-label="玩过" @want="feedback(hero,'want')" @no="feedback(hero,'no')" @seen="feedback(hero,'seen')"/></div></div>
           </article>
-          <div class="game-rank-mids">
-            <article :title="recommendationTooltip(item)" v-for="(item,index) in mids" :key="item.id" class="game-rank game-rank--mid"><span class="game-rank__num">0{{ index + 2 }}</span><GamePoster :url="item.poster_url" :fallback="item.header_url" :state="item.release_state" @click="work(item.work_id)"/><div class="game-rank__body"><h3 @click="work(item.work_id)">{{ item.title }}</h3><GameContentBadge :work="item"/><div class="game-reco-facts"><span v-for="fact in facts(item)" :key="fact">{{ fact }}</span></div><div class="game-rank__meta"><GameRating :work="item" compact/><GamePrice :work="item"/></div><RecommendationReason class="game-rank__reason-small" :text="recommendationReason(item)" :work-title="item.title" /><div class="game-rank__actions"><FeedbackBtns want-label="想和你一起玩" seen-label="玩过" @want="feedback(item,'want')" @no="feedback(item,'no')" @seen="feedback(item,'seen')"/></div></div></article>
+          <div v-if="mids.length" class="game-rank-mids">
+            <article :title="recommendationTooltip(item)" v-for="(item,index) in mids" :key="item.id" class="game-rank game-rank--mid"><span class="game-rank__num">0{{ index + 2 }}</span><GamePoster :url="item.poster_url" :fallback="item.header_url" :state="item.release_state" @click="work(item.work_id)"/><div class="game-rank__body"><div class="game-rank__info"><h3 @click="work(item.work_id)">{{ item.title }}</h3><GameContentBadge :work="item"/><div class="game-rank__tags"><div class="game-reco-facts"><span v-for="fact in facts(item)" :key="fact">{{ fact }}</span></div><div class="game-rank__meta"><GameRating :work="item" compact/><GamePrice :work="item"/></div></div></div><RecommendationReason class="game-rank__reason-small" :text="recommendationReason(item)" :work-title="item.title" /><div class="game-rank__actions"><FeedbackBtns want-label="想和你一起玩" seen-label="玩过" @want="feedback(item,'want')" @no="feedback(item,'no')" @seen="feedback(item,'seen')"/></div></div></article>
           </div>
         </div>
-        <div class="game-rank-rail"><div v-for="(row,rowIndex) in miniRows" :key="rowIndex" class="game-rank-rail__row"><article :title="recommendationTooltip(item)" v-for="(item,index) in row" :key="item.id" class="game-mini"><div class="game-mini__poster"><span>{{ String(miniRank(rowIndex,index)).padStart(2,'0') }}</span><GamePoster :url="item.poster_url" :fallback="item.header_url" :state="item.release_state" @click="work(item.work_id)"/><div v-if="item.reason" class="game-mini__reason" @click="work(item.work_id)"><span class="game-mini__reason-hd"><svg viewBox="0 0 24 24"><path d="M12 21s-8-4.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.5-8 11-8 11Z"/></svg>为什么推给你们</span><p>{{ recommendationReason(item) }}</p></div></div><div class="game-mini__body"><h4 @click="work(item.work_id)">{{ item.title }}</h4><GameContentBadge :work="item" compact/><div class="game-reco-facts"><span v-for="fact in facts(item)" :key="fact">{{ fact }}</span></div><div class="game-mini__meta"><GameRating :work="item" compact/><GamePrice :work="item"/></div><div class="game-rank__actions"><FeedbackBtns want-label="想和你一起玩" seen-label="玩过" @want="feedback(item,'want')" @no="feedback(item,'no')" @seen="feedback(item,'seen')"/></div></div></article></div></div>
+        <div class="game-rank-rail"><div v-for="(row,rowIndex) in miniRows" :key="rowIndex" class="game-rank-rail__row"><article :title="recommendationTooltip(item)" v-for="(item,index) in row" :key="item.id" class="game-mini"><span class="game-rank__num">{{ String(miniRank(rowIndex,index)).padStart(2,'0') }}</span><div class="game-mini__poster"><GamePoster :url="item.poster_url" :fallback="item.header_url" :state="item.release_state" @click="work(item.work_id)"/><div v-if="item.reason" class="game-mini__reason" @click="work(item.work_id)"><span class="game-mini__reason-hd"><svg viewBox="0 0 24 24"><path d="M12 21s-8-4.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.5-8 11-8 11Z"/></svg>为什么推给你们</span><p>{{ recommendationReason(item) }}</p></div></div><div class="game-mini__body"><h4 @click="work(item.work_id)">{{ item.title }}</h4><GameContentBadge :work="item" compact/><div class="game-rank__tags"><div class="game-reco-facts"><span v-for="fact in facts(item)" :key="fact">{{ fact }}</span></div><div class="game-rank__meta"><GameRating :work="item" compact/><GamePrice :work="item"/></div></div><div class="game-rank__actions"><FeedbackBtns want-label="想和你一起玩" seen-label="玩过" @want="feedback(item,'want')" @no="feedback(item,'no')" @seen="feedback(item,'seen')"/></div></div></article></div></div>
       </template>
     </section>
 
@@ -223,20 +223,53 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
   50% { transform: rotate(45deg) scale(.86); }
 }
 
+/* 推荐区尺寸规则（改样式前先看这里）：封面的宽高永远显式给定，文字去适应封面。
+   --game-h 是大卡高度，也是这一块唯一的尺寸来源：中卡高、两种封面的宽高都由它算出（封面 3:4）。
+   以前是封面框跟着右边文字长高、图片在框里完整显示，于是文字越长，封面上下的空白越大。 */
 .game-rank-top {
+  --game-h: clamp(430px, 38vw, 500px);
+  --game-gap: var(--s-4);
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(350px, 1fr);
-  align-items: stretch;
-  gap: var(--s-4);
-  min-height: 520px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--game-gap);
+}
+
+.game-rank-mids {
+  display: grid;
+  gap: var(--game-gap);
 }
 
 .game-rank {
   position: relative;
+  min-width: 0;
   overflow: hidden;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-xl);
   background: var(--surface);
+}
+
+.game-rank--hero,
+.game-rank--mid {
+  --poster-h: calc(var(--card-h) - 2px);   /* 减去卡片上下边框 */
+  display: flex;
+  height: var(--card-h);
+}
+
+.game-rank--hero { --card-h: var(--game-h); }
+.game-rank--mid { --card-h: calc((var(--game-h) - var(--game-gap)) / 2); }
+
+.game-rank-top.is-solo { grid-template-columns: minmax(0, 1fr); }
+.game-rank-top.is-pair { --game-h: clamp(340px, 30vw, 400px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.game-rank-top.is-pair .game-rank--mid { --card-h: var(--game-h); }
+
+.game-rank > :deep(.game-poster) {
+  flex: 0 0 auto;
+  width: calc(var(--poster-h) * 3 / 4);
+  height: var(--poster-h);
+  aspect-ratio: auto;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .game-rank__num {
@@ -249,29 +282,7 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
   font-size: 19px;
   font-style: italic;
   font-weight: 700;
-  text-shadow: 0 2px 10px var(--bg);
-}
-
-.game-rank--hero {
-  display: grid;
-  grid-template-columns: minmax(245px, 50%) 1fr;
-  min-height: 520px;
-}
-
-.game-rank--hero :deep(.game-poster),
-.game-rank--mid :deep(.game-poster) {
-  width: 100%;
-  min-width: 0;
-  height: 100%;
-  aspect-ratio: auto;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.game-rank-top :deep(.game-poster img),
-.game-rank-rail :deep(.game-poster img) {
-  object-fit: contain;
-  background: var(--surface-2);
+  pointer-events: none;
 }
 
 .game-rank-top :deep(.game-poster),
@@ -280,18 +291,26 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
   cursor: pointer;
 }
 
+/* 正文放不下时只收缩推荐语（会出现「展开推荐语」），标题、标签和按钮不让位 */
 .game-rank__body {
-  min-height: 0;
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
+  min-height: 0;
   padding: var(--s-5);
-  gap: 9px;
+  gap: var(--s-4);
 }
 
-.game-rank--hero .game-rank__body {
-  padding-bottom: 14px;
+.game-rank__info {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-width: 0;
+  gap: 9px;
 }
 
 .game-rank__label {
@@ -302,28 +321,37 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
 }
 
 .game-rank__body h3 {
-  padding-right: 24px;
-  font-size: clamp(24px, 2.6vw, 34px);
-  line-height: 1.16;
+  display: -webkit-box;
+  overflow: hidden;
+  padding: 0 24px 3px 0;   /* 底部留给 g、y 的下缘，否则会被 overflow 切掉 */
+  font-size: clamp(24px, 2.2vw, 30px);
+  line-height: 1.18;
+  overflow-wrap: anywhere;
   cursor: pointer;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .game-rank__original {
+  overflow: hidden;
+  max-width: 100%;
   color: var(--text-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.game-rank__meta,
-.game-mini__meta {
+/* 发售日、平台、评分、价格排成同一组标签，一行放得下就只占一行 */
+.game-rank__tags {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.game-reco-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+.game-rank__tags > .game-reco-facts,
+.game-rank__tags > .game-rank__meta {
+  display: contents;
 }
 
 .game-reco-facts span {
@@ -349,8 +377,9 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
   flex-direction: column;
   min-height: 0;
   width: 100%;
-  margin-top: 5px;
-  padding: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  color: var(--text-dim);
+  font-size: 14px;
   border-left: 2px solid var(--game-accent);
   background: linear-gradient(90deg, var(--game-tint), transparent);
 }
@@ -374,6 +403,7 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
   display: flex;
   align-items: center;
   gap: 7px;
+  flex: 0 0 auto;
   flex-wrap: nowrap;
   margin-top: auto;
 }
@@ -382,41 +412,25 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
   flex: 0 0 auto;
 }
 
-.game-rank-mids {
-  display: grid;
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: var(--s-4);
-}
-
-.game-rank--mid {
-  display: grid;
-  grid-template-columns: minmax(142px, 40%) minmax(0, 1fr);
-  min-height: 0;
-}
-
 .game-rank--mid .game-rank__body {
   padding: 14px;
-  gap: 6px;
+  gap: var(--s-2);
+}
+
+.game-rank--mid .game-rank__info {
+  gap: 7px;
 }
 
 .game-rank--mid h3 {
   font-size: var(--fs-lg);
-}
-
-.game-rank--mid .game-rank__meta {
-  padding-right: 22px;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .game-rank__reason-small {
   min-height: 0;
   color: var(--text-dim);
-  font-size: 12px;
-  line-height: 1.45;
-
-}
-
-.game-rank--mid .game-rank__actions {
-  margin-top: auto;
+  font-size: 13px;
 }
 
 .game-rank--mid .game-rank__actions :deep(.feedback) {
@@ -437,11 +451,13 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
   gap: 10px;
 }
 
+/* 小卡：封面宽度写死，高度至少 3:4；个别卡片文字更高时封面跟着卡片铺满，不会在下面露底 */
 .game-mini {
+  --mini-w: 150px;
+  position: relative;
   display: grid;
-  grid-template-columns: clamp(120px, 40%, 154px) minmax(0, 1fr);
+  grid-template-columns: var(--mini-w) minmax(0, 1fr);
   min-width: 0;
-  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-lg);
@@ -450,36 +466,15 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
 
 .game-mini__poster {
   position: relative;
-  align-self: start;
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  background: var(--surface-2);
+  min-height: calc(var(--mini-w) * 4 / 3);
 }
 
 .game-mini__poster :deep(.game-poster) {
-  width: 100%;
-  height: 100%;
-  aspect-ratio: 2 / 3;
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
   border-radius: 0;
   box-shadow: none;
-}
-
-.game-mini__poster > span {
-  position: absolute;
-  z-index: 2;
-  top: 8px;
-  right: 8px;
-  padding: 3px 7px;
-  border: 1px solid var(--game-line);
-  border-radius: var(--r-pill);
-  color: var(--game-accent);
-  background: oklch(.13 .025 250 / .82);
-  backdrop-filter: blur(5px);
-  font-family: var(--font-brand);
-  font-size: 19px;
-  font-style: italic;
-  font-weight: 700;
-  text-shadow: 0 2px 10px var(--bg);
 }
 
 /* 与影视推荐一致：第 4 名以后把推荐理由收进封面悬浮层；悬浮时接管指针可滚动，点浮层同点封面。 */
@@ -546,39 +541,30 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
 
 .game-mini__body {
   display: flex;
-  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  padding: 11px 8px 10px 10px;
-  gap: 6px;
+  padding: 11px 10px 10px 12px;
+  gap: 8px;
 }
 
 .game-mini h4 {
   display: -webkit-box;
-  min-height: 2.6em;
   overflow: hidden;
   width: 100%;
-  padding-right: 0;
+  padding: 0 26px 2px 0;
   font-size: 16px;
   line-height: 1.3;
-
+  overflow-wrap: anywhere;
   cursor: pointer;
-}
-
-.game-mini .game-reco-facts {
-  min-height: 21px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .game-mini .game-reco-facts span {
   padding: 2px 6px;
   font-size: 11px;
-}
-
-.game-mini__meta {
-  align-content: flex-start;
-  width: 100%;
-  min-height: 55px;
 }
 
 .game-mini :deep(.game-rating) {
@@ -675,25 +661,27 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
   width: 100%;
 }
 
-@media (max-width: 960px) {
-  .game-rank-top {
-    grid-template-columns: 1fr;
+@media (max-width: 1099px) {
+  .game-rank-top,
+  .game-rank-top.is-pair {
+    --game-h: 400px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .game-rank--hero {
-    grid-template-columns: minmax(220px, 34%) minmax(0, 1fr);
-    min-height: 400px;
-  }
+  .game-rank-top .game-rank--mid,
+  .game-rank-top.is-pair .game-rank--mid { --card-h: 236px; }
+  .game-rank-top:not(.is-pair) .game-rank-mids { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-  .game-rank-mids {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: none;
-  }
+  .game-rank--hero h3 { -webkit-line-clamp: 2; line-clamp: 2; }
 
-  .game-rank--mid {
-    min-height: 210px;
-  }
+  /* 小卡改成一行两张，落单的那张占满整行 */
+  .game-rank-rail { display: flex; flex-wrap: wrap; }
+  .game-rank-rail__row { display: contents; }
+  .game-mini { flex: 1 1 calc(50% - 5px); }
+}
 
+@media (max-width: 860px) {
+  .game-rank-top:not(.is-pair) .game-rank-mids { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 680px) {
@@ -722,86 +710,43 @@ function miniRank(rowIndex: number, index: number) { return miniRows.value.slice
     width: 20px;
   }
 
-  .game-rank--hero {
-    grid-template-columns: 124px minmax(0, 1fr);
+  /* 手机单列：封面固定大小嵌在左上，右边放标题、标签和按钮，推荐语整宽铺在下面 */
+  .game-rank-top { --game-gap: var(--s-3); }
+
+  .game-rank--hero,
+  .game-rank--mid {
+    display: grid;
     height: auto;
-    min-height: 360px;
-  }
-
-  .game-rank__body {
     padding: 14px;
-    gap: 7px;
+    gap: var(--s-3) 14px;
+    grid-template: "poster info" 1fr "poster actions" auto "reason reason" auto / var(--poster-w) minmax(0, 1fr);
   }
 
-  .game-rank__body h3 {
-    padding-right: 18px;
-    font-size: var(--fs-xl);
+  .game-rank--hero { --poster-w: 132px; }
+  .game-rank--mid { --poster-w: 112px; }
+
+  .game-rank > :deep(.game-poster) {
+    grid-area: poster;
+    width: var(--poster-w);
+    height: calc(var(--poster-w) * 4 / 3);
+    border-radius: var(--r-sm);
   }
 
-  .game-rank__reason {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-    padding: var(--s-3);
-  }
+  .game-rank .game-rank__body { display: contents; }
+  .game-rank__info { grid-area: info; }
+  .game-rank .game-rank__actions { grid-area: actions; margin-top: 0; }
+  .game-rank__reason { grid-area: reason; padding: var(--s-3); }
+  .game-rank__reason small { display: none; }
+  .game-rank__reason-small { grid-area: reason; max-height: calc(13px * 1.5 * 6); }
 
-
-  .game-rank__reason small {
-    display: none;
-  }
-
-  .game-rank-mids {
-    grid-template-columns: 1fr;
-  }
-
-  .game-rank-rail {
-    gap: var(--s-3);
-  }
-
-  .game-rank-rail__row {
-    grid-template-columns: 1fr;
-  }
+  .game-rank--hero h3 { font-size: 22px; -webkit-line-clamp: 3; line-clamp: 3; }
 
   .game-mini {
-    grid-template-columns: 112px minmax(0, 1fr);
-    min-height: 178px;
+    --mini-w: 124px;
+    flex-basis: 100%;
   }
 
-  .game-mini__poster {
-    align-self: stretch;
-    height: auto;
-    aspect-ratio: auto;
-  }
-
-  .game-mini__poster :deep(.game-poster) {
-    height: 100%;
-    aspect-ratio: auto;
-  }
-
-  .game-rank-rail :deep(.game-poster img) {
-    object-fit: cover;
-  }
-
-  .game-rank--mid {
-    grid-template-columns: 108px minmax(0, 1fr);
-    min-height: 190px;
-  }
-
-  .game-mini h4 { min-height: 2.6em; -webkit-line-clamp: 2; }
-}
-
-@media (max-width: 400px) {
-  .game-rank--hero {
-    grid-template-columns: 112px minmax(0, 1fr);
-  }
-
-  .game-rank__body h3 {
-    font-size: var(--fs-lg);
-  }
-
-  .game-rank--hero .game-rank__actions :deep(.feedback) {
-    width: 38px;
-    height: 36px;
-  }
+  .game-mini__body { gap: 6px; }
+  .game-rank-rail .game-rank__tags { gap: 5px; }
 }
 </style>

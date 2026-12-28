@@ -46,9 +46,14 @@ export function discountEndLabel(value: any) {
 
 /** 推荐尾部最多三张一行，数量不足时均衡拆分，让每行都能铺满容器。 */
 export function groupRecoTail<T>(items: T[] = []): T[][] {
-  if (items.length <= 3) return items.length ? [items] : [];
-  const firstRowCount = Math.ceil(items.length / 2);
-  return [items.slice(0, firstRowCount), items.slice(firstRowCount)];
+  const rowCount = Math.ceil(items.length / 3);
+  const rows: T[][] = [];
+  for (let start = 0, left = rowCount; left > 0; left -= 1) {
+    const size = Math.ceil((items.length - start) / left);
+    rows.push(items.slice(start, start + size));
+    start += size;
+  }
+  return rows;
 }
 
 export function shouldShowGameSearchEmpty({ query, settledQuery, searching, resultCount, hasError }: {

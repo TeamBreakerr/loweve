@@ -40,6 +40,8 @@ describe('game display helpers', () => {
     expect(groupRecoTail([4, 5, 6, 7])).toEqual([[4, 5], [6, 7]]);
     expect(groupRecoTail([4, 5, 6, 7, 8])).toEqual([[4, 5, 6], [7, 8]]);
     expect(groupRecoTail([4, 5, 6, 7, 8, 9])).toEqual([[4, 5, 6], [7, 8, 9]]);
+    // 按要求推荐时条数可能更多，仍不超过三张一行
+    expect(groupRecoTail([4, 5, 6, 7, 8, 9, 10])).toEqual([[4, 5, 6], [7, 8], [9, 10]]);
   });
 
   it('只有当前关键词已完成查询后才显示空结果', () => {
