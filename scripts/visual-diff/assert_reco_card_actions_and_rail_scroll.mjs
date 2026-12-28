@@ -2,6 +2,9 @@
 // 浏览器级断言：
 //   1. 首页推荐卡（1 号大卡 / 2、3 号中卡）的反馈按钮永远整排落在卡片内 —— 卡片
 //      overflow:hidden，评语一长就会把按钮顶出卡外被切掉（用户报的「按钮被边框挡住」）。
+//      同时海报必须看得见且保持 2:3，标题不能被海报挤成一字一行。注意：「2、3 号海报消失」
+//      （宽度反推成 0）只在 Firefox（两张中卡评语行数相同时）和 WebKit 里出现，本脚本跑的是
+//      Chromium，只能拦住「海报尺寸重新跟着文字走」；改 RecoCard.vue 的海报尺寸后要用 Firefox 看。
 //   2. 影视与游戏首页的横向轨道：滑动过程中绝不吸附（CSS scroll-snap 关着，滚多少停多少，
 //      否则每次滚动都被拽成整卡跳格），但停手 ~150ms 后由 JS 把最近一张卡对齐到内容左缘，
 //      不留半张海报。
@@ -79,13 +82,21 @@ const cardsExpression = `
     const actions = card.querySelector('.rk-actions');
     const cardRect = card.getBoundingClientRect();
     const actionsRect = actions?.getBoundingClientRect();
+    const posterRect = card.querySelector('.poster')?.getBoundingClientRect();
+    const titleRect = card.querySelector('.rk__title')?.getBoundingClientRect();
+    const buttonRects = [...card.querySelectorAll('.feedback')].map(button => button.getBoundingClientRect());
     return {
       kind: card.classList.contains('rk-hero') ? 'hero' : 'mid',
-      title: card.querySelector('.rk-hero__title, .rk-mid__title')?.textContent?.trim() || '(无标题)',
+      title: card.querySelector('.rk__title')?.textContent?.trim() || '(无标题)',
       hasActions: !!actions,
       overflowPx: card.scrollHeight - card.clientHeight,
       actionsBottomOverflowPx: actionsRect ? Math.round(actionsRect.bottom - cardRect.bottom) : null,
       actionsTopOverflowPx: actionsRect ? Math.round(cardRect.top - actionsRect.top) : null,
+      buttonsClippedX: buttonRects.some(rect => rect.left < cardRect.left - 0.5 || rect.right > cardRect.right + 0.5
+        || (posterRect && rect.left < posterRect.right - 0.5 && rect.top < posterRect.bottom && rect.bottom > posterRect.top)),
+      posterWidth: Math.round(posterRect?.width || 0),
+      posterRatio: posterRect?.height ? Math.round(posterRect.width / posterRect.height * 1000) / 1000 : 0,
+      titleWidth: Math.round(titleRect?.width || 0),
     };
   })
 `;
@@ -160,7 +171,7 @@ try {
   const report = {};
 
   // 宽屏两栏（中卡高度被大卡撑定、最容易切按钮）、临界宽度、窄屏单列各测一遍。
-  for (const [width, height] of [[2400, 1838], [1512, 982], [900, 1000], [420, 900]]) {
+  for (const [width, height] of [[2400, 1838], [1512, 982], [1024, 900], [900, 1000], [768, 1000], [420, 900]]) {
     await cdp.call('Emulation.setDeviceMetricsOverride', {
       width, height, deviceScaleFactor: 1, mobile: false,
     }, sessionId);
@@ -171,6 +182,10 @@ try {
     const rails = await evaluate(cdp, sessionId, railExpression);
     report[`film@${width}`] = { cards, rails };
     for (const card of cards) {
+      if (card.posterWidth < 90) errors.push(`${width}px：${card.kind} 卡《${card.title}》海报只有 ${card.posterWidth}px 宽`);
+      if (Math.abs(card.posterRatio - 2 / 3) > 0.02) errors.push(`${width}px：${card.kind} 卡《${card.title}》海报比例变形（${card.posterRatio}）`);
+      if (card.titleWidth < 90) errors.push(`${width}px：${card.kind} 卡《${card.title}》标题被挤到 ${card.titleWidth}px 宽`);
+      if (card.buttonsClippedX) errors.push(`${width}px：${card.kind} 卡《${card.title}》反馈按钮左右被切或压在海报上`);
       if (!card.hasActions) continue;
       if (card.actionsBottomOverflowPx > 0) {
         errors.push(`${width}px：${card.kind} 卡《${card.title}》反馈按钮被卡片下边切掉 ${card.actionsBottomOverflowPx}px`);

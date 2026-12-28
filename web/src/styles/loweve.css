@@ -80,46 +80,9 @@ body.viewing-partner .proxy-banner{ display:block; }
   .page-hero__title{ font-size:var(--fs-xl); }
 }
 
-/* ============================================================
-   首页改版：推荐「排片榜」（按名次定大小）+ 横向卡片轨道
-   ============================================================ */
-/* .feedback 基础尺寸覆盖（纯图标、实心、带描边）→ components/FeedbackBtns.vue。
-   下面几条按祖先卡片类型（.rk-mid/.rk-mini__foot，均为 views/Home.vue 自身类）覆盖
-   .feedback 尺寸的规则不随其搬迁：目标类 .feedback 属于子组件 FeedbackBtns.vue、
-   祖先属于 Home.vue——是跨组件选择器（本任务规则 3 所指情形，处理方式同上方
-   body.viewing-partner 先例），暂留在此。*/
-.rk-hero .poster{ align-self:stretch; width:auto; border:none; border-radius:0; }   /* 贴紧卡片上下左，宽度按 2:3 自动算 */
-/* 海报右缘：磨砂模糊 + 渐隐到卡片底色，与正文无缝衔接 */
-.rk-hero .poster::before, .rk-mid .poster::before{
-  content:""; position:absolute; inset:0; z-index:2; pointer-events:none;
-  background:linear-gradient(90deg, transparent 58%, var(--surface));
-  backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
-  -webkit-mask:linear-gradient(90deg, transparent 55%, #000 90%);
-  mask:linear-gradient(90deg, transparent 55%, #000 90%);
-}
-.rk-mid .poster{ align-self:stretch; width:auto; border:none; border-radius:0; }   /* 贴紧卡片上下左，宽度按 2:3 自动算 */
-.rk-mid .feedback{ width:40px; height:36px; }
-
-.rk-mini .poster{ width:100%; border:none; border-radius:0; }
-.rk-mini .poster__kind{ left:auto; right:7px; }
-.rk-mini__foot .feedback{ flex:1; width:auto; height:34px; }
-.rk-mini__foot .feedback svg{ width:15px; height:15px; }
-
 /* .hcard .poster 跨组件选择器（.poster 属于子组件 components/Poster.vue），处理方式同上方
    body.viewing-partner 先例，暂留在此。*/
 .hcard .poster{ width:100%; border:none; border-radius:0; }
-
-@media (max-width:860px){
-  /* 窄屏大卡高度不再由栅格撑定，海报回退固定宽（仍 2:3），避免 stretch+auto 失效 */
-  .rk-hero .poster{ align-self:center; height:auto; width:150px; border-radius:var(--r-md); }
-  /* 中卡（2/3 名）同理：窄屏下 stretch+auto 会塌成 0 宽 → 没海报，回退固定宽 */
-  .rk-mid .poster{ align-self:center; height:auto; width:104px; border-radius:var(--r-md); }
-  /* 非贴边布局时不要海报右缘的磨砂渐隐 */
-  .rk-hero .poster::before, .rk-mid .poster::before{ display:none; }
-}
-@media (max-width:680px){
-  .rk-hero .poster{ width:130px; }
-}
 
 /* ============================================================ 卡片角标编辑按钮（Me/Together/Plan 复用） */
 .title-card:hover .card-edit, .hcard:hover .card-edit, .watched-card:hover .card-edit, .card-edit:focus{ opacity:1; }

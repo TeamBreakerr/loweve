@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import RecommendationReason from '../components/RecommendationReason.vue';
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useRecos } from '../stores/recos';
@@ -8,8 +7,7 @@ import { usePlan } from '../stores/plan';
 import { useIdentity } from '../stores/identity';
 import Poster from '../components/Poster.vue';
 import Rating from '../components/Rating.vue';
-import { recommendationTooltip, recommendationReason } from '../utils/recommendationDisplay';
-import FeedbackBtns from '../components/FeedbackBtns.vue';
+import RecoCard from '../components/RecoCard.vue';
 import Priority from '../components/Priority.vue';
 import AddModal from '../components/AddModal.vue';
 import WatchedTimeline from '../components/WatchedTimeline.vue';
@@ -29,6 +27,8 @@ onMounted(async () => { await recos.load(); intent.value = recos.userPrompt || '
 const hero = computed(() => recos.items[0]);
 const mids = computed(() => recos.items.slice(1, 3));
 const minis = computed(() => recos.items.slice(3));
+// 自定义要求可能只出一两部，反馈后也会越剩越少：不足三张时换栅格，不留半边空白
+const topLayout = computed(() => ({ 'is-solo': mids.value.length === 0, 'is-pair': mids.value.length === 1 }));
 function refresh() { intent.value.trim() ? recos.custom(intent.value.trim()) : recos.refresh(); }
 function submitIntent() { if (intent.value.trim()) recos.custom(intent.value.trim()); }
 // 爱心(想看)→ 先弹优先级，选完再加入「想看就一起看」；没兴趣/看过即时处理
@@ -64,26 +64,23 @@ const planModalOpen = ref(false);
 
     <!-- ① AI 推荐 · 排片榜 -->
     <section class="section" id="reco">
-      <div class="section__head">
+      <div class="section__head reco-head">
         <h2 class="section__title">今晚为<span class="accent">你们</span>排片</h2>
-        <div class="section__actions">
-          <button class="btn btn--icon btn--ghost" data-tip="换一批" @click="refresh" :disabled="recos.loading || recos.generating">
-            <svg class="btn__ic" viewBox="0 0 24 24" :class="{ 'spin-loop': recos.loading || recos.generating }"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
+        <div class="intent">
+          <svg class="intent__ic" viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M5 12H3M21 12h-2M7 7 5.5 5.5M17 17l1.5 1.5M17 7l1.5-1.5M7 17l-1.5 1.5"/><circle cx="12" cy="12" r="4"/></svg>
+          <input class="intent__input" type="text" v-model="intent" @keyup.enter="submitIntent" aria-label="按要求推荐"
+                 placeholder="想看什么？例如「90 分钟内的轻松治愈片」" />
+          <button class="intent__btn" data-tip="按要求推荐" aria-label="按要求推荐" @click="submitIntent" :disabled="recos.loading || recos.generating">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
         </div>
-      </div>
-
-      <div class="intent">
-        <svg class="intent__ic" viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M5 12H3M21 12h-2M7 7 5.5 5.5M17 17l1.5 1.5M17 7l1.5-1.5M7 17l-1.5 1.5"/><circle cx="12" cy="12" r="4"/></svg>
-        <input class="intent__input" type="text" v-model="intent" @keyup.enter="submitIntent"
-               placeholder='想看什么？例如「今晚 90 分钟内的轻松治愈片」「完结的短番 12 集左右」' />
-        <button class="intent__btn" data-tip="按要求推荐" @click="submitIntent" :disabled="recos.loading || recos.generating">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        <button class="btn btn--icon btn--ghost reco-head__refresh" data-tip="换一批" aria-label="换一批" @click="refresh" :disabled="recos.loading || recos.generating">
+          <svg class="btn__ic" viewBox="0 0 24 24" :class="{ 'spin-loop': recos.loading || recos.generating }"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
         </button>
       </div>
 
       <!-- 生成中：会蹦的爆米花 + 流光「思考」文字 -->
-      <div v-if="recos.loading || recos.generating" class="reco-think">
+      <div v-if="recos.loading || recos.generating" class="reco-think" :class="{ 'reco-think--inline': recos.items.length }">
         <svg class="popcorn" viewBox="0 0 48 48" aria-hidden="true">
           <defs><clipPath id="pcCup"><path d="M14 24 H34 L31 44 H17 Z"/></clipPath></defs>
           <g clip-path="url(#pcCup)">
@@ -104,7 +101,7 @@ const planModalOpen = ref(false);
         <span class="reco-think__txt">{{ recos.generating ? '正在后台为你们换一批，当前推荐仍可浏览…' : '正在加载推荐…' }}</span>
       </div>
       <p v-if="recos.error && recos.items.length" class="reco-error-note">
-        {{ recos.errorMessage || (recos.error === 'generation_timeout' ? '生成时间过长，已保留上一批推荐，请稍后重试。'
+        {{ recos.errorMessage || (recos.error === 'generation_timeout' ? '这次生成比较久，后台还在继续，过几分钟刷新页面看看。'
          : recos.error === 'custom_empty' ? '没找到符合这条要求的作品，已保留当前推荐，换个说法试试？'
          : '推荐更新失败，已保留上一批推荐，请稍后重试。') }}
       </p>
@@ -114,60 +111,17 @@ const planModalOpen = ref(false);
       <template v-if="recos.items.length">
 
       <!-- 1 号大卡 + 2/3 号中卡 -->
-      <div class="reco-top">
-        <article :title="recommendationTooltip(hero)" v-if="hero" class="rk rk-hero">
-          <span class="rk-num">1</span>
-          <Poster :color="'#2a2a30'" :url="hero.poster_url" :kind="hero.is_anime ? '番剧' : ''" @click="openWork(hero)" />
-          <div class="rk-hero__body">
-            <h3 class="rk-hero__title" @click="openWork(hero)">{{ hero.title }} <span class="year">{{ hero.year }}</span></h3>
-            <div class="rk-meta">
-              <span v-if="hero.is_anime" class="tag">番剧</span>
-              <Rating :source="hero.rating_source" :score="hero.primary_rating ? hero.primary_rating.toFixed(1) : '—'" :href="ratingHref(hero)" />
-            </div>
-            <div class="rk-reason">
-              <span class="label">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-8-4.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.5-8 11-8 11Z"/></svg>
-                为什么推给你们
-              </span>
-              <RecommendationReason :text="recommendationReason(hero)" :work-title="hero.title" />
-            </div>
-            <div class="rk-actions"><FeedbackBtns @want="onFeedback(hero,'want')" @no="onFeedback(hero,'no')" @seen="onFeedback(hero,'seen')" /></div>
-          </div>
-        </article>
-        <div class="rk-mids">
-          <article :title="recommendationTooltip(d)" v-for="(d, i) in mids" :key="d.id" class="rk rk-mid">
-            <span class="rk-num">{{ i + 2 }}</span>
-            <Poster :color="'#2a2a30'" :url="d.poster_url" :kind="d.is_anime ? '番剧' : ''" @click="openWork(d)" />
-            <div class="rk-mid__body">
-              <h3 class="rk-mid__title" @click="openWork(d)">{{ d.title }} <span class="year">{{ d.year }}</span></h3>
-              <Rating :source="d.rating_source" :score="d.primary_rating ? d.primary_rating.toFixed(1) : '—'" :href="ratingHref(d)" class="rk-rating" />
-              <RecommendationReason class="rk-reason" :text="recommendationReason(d)" :work-title="d.title" />
-              <div class="rk-actions"><FeedbackBtns @want="onFeedback(d,'want')" @no="onFeedback(d,'no')" @seen="onFeedback(d,'seen')" /></div>
-            </div>
-          </article>
-        </div>
+      <div class="reco-top" :class="topLayout">
+        <RecoCard v-if="hero" :key="hero.id" variant="hero" :item="hero" :rank="1"
+                  @open="openWork(hero)" @feedback="a => onFeedback(hero, a)" />
+        <RecoCard v-for="(d, i) in mids" :key="d.id" variant="mid" :item="d" :rank="i + 2"
+                  @open="openWork(d)" @feedback="a => onFeedback(d, a)" />
       </div>
 
-      <!-- 4–10 名横向小卡 -->
-      <div class="reco-rail">
-        <article :title="recommendationTooltip(d)" v-for="(d, i) in minis" :key="d.id" class="rk-mini">
-          <div class="rk-mini__pw">
-            <span class="rk-num">{{ i + 4 }}</span>
-            <Poster :color="'#2a2a30'" :url="d.poster_url" :kind="d.is_anime ? '番剧' : ''" @click="openWork(d)" />
-            <div v-if="d.reason" class="rk-mini__reason" @click="openWork(d)">
-              <span class="rk-mini__reason-hd">
-                <svg viewBox="0 0 24 24"><path d="M12 21s-8-4.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.5-8 11-8 11Z"/></svg>
-                为什么推给你们
-              </span>
-              <p>{{ recommendationReason(d) }}</p>
-            </div>
-          </div>
-          <div class="rk-mini__body">
-            <h4 class="rk-mini__title" @click="openWork(d)">{{ d.title }} <span class="year">{{ d.year }}</span></h4>
-            <Rating :source="d.rating_source" :score="d.primary_rating ? d.primary_rating.toFixed(1) : '—'" :href="ratingHref(d)" class="rk-rating" />
-            <div class="rk-mini__foot"><FeedbackBtns @want="onFeedback(d,'want')" @no="onFeedback(d,'no')" @seen="onFeedback(d,'seen')" /></div>
-          </div>
-        </article>
+      <!-- 第 4 名以后的小卡 -->
+      <div v-if="minis.length" class="reco-rest">
+        <RecoCard v-for="(d, i) in minis" :key="d.id" variant="mini" :item="d" :rank="i + 4"
+                  @open="openWork(d)" @feedback="a => onFeedback(d, a)" />
       </div>
       </template>
     </section>
@@ -266,6 +220,9 @@ const planModalOpen = ref(false);
   display: flex; align-items: center; justify-content: center; gap: 12px;
   padding: var(--s-10) var(--s-3); font-size: var(--fs-md);
 }
+/* 已有推荐可看时只占一条窄行，不把整个榜单往下顶一大截 */
+.reco-think--inline { padding: 0 0 var(--s-3); font-size: var(--fs-sm); }
+.reco-think--inline .popcorn { width: 28px; height: 28px; }
 .popcorn { width: 44px; height: 44px; flex-shrink: 0; }
 .pc-corn { fill: #f6e6a6; }
 .pc-k {
@@ -297,13 +254,15 @@ const planModalOpen = ref(false);
 .link-more svg{ width:16px; height:16px; }
 
 /* ============================================================ ① AI 推荐 */
+.reco-head{ align-items:center; }
 .intent{
-  display:flex; gap:var(--s-2); margin-bottom:var(--s-5);
+  display:flex; gap:var(--s-2); align-items:center;
+  flex:0 1 520px; min-width:0; margin-left:auto;
   background:var(--surface); border:1px solid var(--line-soft);
-  border-radius:var(--r-pill); padding:2px 4px 2px var(--s-5);
-  align-items:center; box-shadow:var(--shadow-sm);
-  max-width:680px;
+  border-radius:var(--r-pill); padding:2px 3px 2px var(--s-4);
+  box-shadow:var(--shadow-sm); transition:border-color .2s;
 }
+.intent:focus-within{ border-color:var(--rose-line); }
 .intent__ic{ width:18px; height:18px; stroke:var(--rose); fill:none; stroke-width:1.7; flex-shrink:0; }
 .intent__input{
   flex:1; background:none; border:none; outline:none;
@@ -319,111 +278,52 @@ const planModalOpen = ref(false);
 .intent__btn:hover{ background:var(--rose-bright); border-color:var(--rose-bright); transform:translateY(-1px); }
 .intent__btn:disabled{ opacity:.5; cursor:not-allowed; transform:none; }
 
-/* ============================================================
-   首页改版：推荐「排片榜」（按名次定大小）+ 横向卡片轨道
-   ============================================================ */
-/* —— 推荐顶部：1 号大卡 + 2/3 号中卡 —— */
-.reco-top{ display:grid; grid-template-columns:1.55fr 1fr; gap:var(--s-4); min-height:400px; margin-bottom:var(--s-4); }
-.rk{ position:relative; background:var(--surface); border-radius:var(--r-lg); overflow:hidden; }
-.rk-num{ position:absolute; z-index:2; font-family:var(--font-brand); font-style:italic; font-weight:600; line-height:.78; color:var(--rose); pointer-events:none; }
+/* —— 排片榜栅格：这里只管「几列、多高」，卡片内部长什么样全在 RecoCard.vue ——
+   --reco-h 是大卡高度，也是整块区域唯一的尺寸来源：中卡高、两种海报的宽高都由它算出，
+   和文字多少无关，所以换一批、反馈移除卡片时版面都不会变形。*/
+.reco-top{
+  --reco-h:clamp(384px, 33vw, 440px);
+  --reco-gap:var(--s-4);
+  display:grid; grid-template-columns:minmax(0,1.38fr) minmax(0,1fr); gap:var(--reco-gap);
+  margin-bottom:var(--reco-gap);
+}
+.reco-top > .rk-hero{ grid-row:span 2; }
+.reco-top.is-solo{ grid-template-columns:minmax(0,1fr); }
+.reco-top.is-pair{ --reco-h:clamp(330px, 33vw, 440px); grid-template-columns:repeat(2, minmax(0,1fr)); }
+.reco-top.is-pair > .rk{ grid-row:auto; }
+.reco-top.is-pair > .rk-mid{ --card-h:var(--reco-h); }
+/* 固定列数（6/3/2 都能整除默认的 6 张）：不用 auto-fit，否则张数一少每张就被拉成巨幅海报 */
+.reco-rest{ display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:var(--s-3); }
 
-.rk-hero{ display:flex; gap:0; height:100%; }
-.rk-hero .rk-num{ top:18px; right:24px; font-size:90px; }
-.rk-hero__body{ flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--s-3); padding:var(--s-5) var(--s-5) var(--s-3); }
-.rk-hero__title{ font-family:var(--font-serif); font-weight:700; font-size:var(--fs-xl); line-height:1.15; padding-right:70px; }
-/* .rk-hero__title .year / .rk-mid__title .year 从 styles/loweve.css 搬入（T10 批 6，纯剪切，
-   未改声明）。.year 本身是 primitives 类，但这两条复合选择器最右侧的宿主 .rk-hero__title/
-   .rk-mid__title 都只在本文件出现，同批 5 第 6 项同构处理。*/
-.rk-hero__title .year{ color:var(--text-faint); font-weight:400; font-family:var(--font-sans); font-size:var(--fs-md); }
-.rk-meta{ display:flex; align-items:center; gap:var(--s-2); flex-wrap:wrap; }
-.rk-reason{ font-size:var(--fs-body); line-height:1.6; color:var(--text-dim); }
-.rk-hero__body > .rk-reason{ display:flex; flex-direction:column; min-height:0; }
-.rk-reason .label{ flex-shrink:0; display:inline-flex; align-items:center; gap:6px; color:var(--rose); font-size:var(--fs-sm); margin-bottom:6px; }
-.rk-reason .label svg{ width:15px; height:15px; stroke:currentColor; fill:none; stroke-width:1.8; }
-.rk-actions{ display:flex; gap:var(--s-2); margin-top:auto; justify-content:flex-end; flex:0 0 auto; }   /* 反馈按钮不参与收缩：卡片高度紧张时挤走的必须是评语，不能是按钮 */
-
-.rk-mids{ display:flex; flex-direction:column; gap:var(--s-4); }
-.rk-mid{ display:flex; gap:0; flex:1; }
-.rk-mid .rk-num{ top:12px; right:16px; font-size:40px; }
-.rk-mid__body{ flex:1; min-width:0; display:flex; flex-direction:column; gap:7px; padding:var(--s-4); }
-.rk-mid__title{ font-family:var(--font-serif); font-weight:600; font-size:var(--fs-md); line-height:1.2; padding-right:36px; }
-.rk-mid__title .year{ color:var(--text-faint); font-weight:400; font-family:var(--font-sans); font-size:var(--fs-sm); }
-/* 中卡高度由左边 1 号大卡撑定、两张平分，卡片本身 overflow:hidden，评语一长就把最下面
-   的反馈按钮顶出卡外切掉。所以评语钳成 3 行（正好是等分高度里剩给它的空间）并允许继续
-   收缩兜底，与游戏侧 .game-rank__reason-small 同一套做法；窄屏单列时卡片按内容长高，
-   不需要钳制（见下方 max-width:860px）。*/
-.rk-mid .rk-reason{
-  font-size:var(--fs-sm); line-height:1.5;
-  min-height:0;
+/* 平板：大卡独占一行，两张中卡并排 */
+@media (max-width:1023px){
+  .reco-top, .reco-top.is-pair{ --reco-h:340px; grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .reco-top > .rk-hero{ grid-row:auto; grid-column:1 / -1; }
+  .reco-top > .rk-mid{ --card-h:184px; }
+  .reco-top.is-pair > .rk-mid{ --card-h:220px; grid-column:1 / -1; }
 }
-.rk-mid .rk-actions{ gap:6px; }
-
-/* —— 推荐尾部 4–10：横向小卡轨道 —— */
-.reco-rail{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:var(--s-3); padding-bottom:var(--s-4); }
-.rk-mini{ background:var(--surface); border-radius:var(--r-md); overflow:hidden; display:flex; flex-direction:column; transition:transform .25s var(--ease); }
-.rk-mini:hover{ transform:translateY(-4px); }
-.rk-mini__pw{ position:relative; }
-/* 小卡推荐评语：悬浮 ~0.4s 后磨砂玻璃浮层上滑淡入，移开即收。悬浮时浮层接管指针，
-   评语超长可直接滚轮/触摸滚动（不显示滚动条，底部渐隐提示还有），点浮层同点海报。*/
-.rk-mini__reason{
-  cursor:pointer;
-  position:absolute; inset:0; z-index:2; padding:13px 13px 14px;
-  display:flex; flex-direction:column; gap:8px;
-  background:linear-gradient(180deg, oklch(0.15 0.025 25 / 0.74), oklch(0.10 0.02 28 / 0.97) 58%);
-  backdrop-filter:blur(7px) saturate(1.05); -webkit-backdrop-filter:blur(7px) saturate(1.05);
-  opacity:0; pointer-events:none; transform:translateY(8px);
-  transition:opacity .28s ease, transform .28s ease;
+@media (max-width:859px){
+  .reco-rest{ grid-template-columns:repeat(3, minmax(0,1fr)); }
 }
-.rk-mini:hover .rk-mini__reason{ opacity:1; transform:translateY(0); transition-delay:.4s; pointer-events:auto; }
-.rk-mini__reason-hd{
-  display:inline-flex; align-items:center; gap:5px; flex:0 0 auto;
-  color:var(--rose); font-size:12px; font-weight:700; letter-spacing:.02em;
+/* 手机：全部单列，卡高由内容定（见 RecoCard.vue 同一断点）；搜索框独占一行 */
+@media (max-width:759px){
+  .reco-top, .reco-top.is-pair, .reco-top.is-solo{ --reco-gap:var(--s-3); grid-template-columns:minmax(0,1fr); }
+  .reco-head{ flex-wrap:wrap; }
+  .reco-head__refresh{ margin-left:auto; }
+  .intent{ order:1; flex:1 0 100%; margin-left:0; }
 }
-.rk-mini__reason-hd svg{ width:13px; height:13px; fill:var(--rose); stroke:none; }
-.rk-mini__reason p{
-  margin:0; color:oklch(0.93 0.012 60); font-size:var(--fs-sm); line-height:1.6;
-  overflow-y:auto; flex:1 1 auto; padding-bottom:16px; scrollbar-width:none;
-  -webkit-mask:linear-gradient(180deg, #000 calc(100% - 24px), transparent);
-  mask:linear-gradient(180deg, #000 calc(100% - 24px), transparent);
+@media (max-width:479px){
+  .reco-rest{ grid-template-columns:repeat(2, minmax(0,1fr)); }
 }
-.rk-mini__reason p::-webkit-scrollbar{ display:none; }
-.rk-mini .rk-num{ top:5px; left:9px; font-size:30px; color:oklch(0.98 0.06 25); }
-.rk-mini__body{ flex:1; padding:var(--s-3); display:flex; flex-direction:column; gap:8px; }
-.rk-mini__title{ font-family:var(--font-serif); font-weight:600; font-size:var(--fs-sm); line-height:1.25; }
-.rk-mini__foot{ display:flex; gap:5px; margin-top:auto; }
 
 /* —— 横向卡片轨道：想看就一起看 —— */
 .hrail{ --horizontal-rail-gap:var(--s-4); }
 
-@media (max-width:680px){
-  .intent{ flex-wrap:wrap; border-radius:var(--r-lg); padding:var(--s-3); }
-  .intent__input{ flex-basis:100%; padding:4px 0; }
-  .intent__btn{ width:100%; justify-content:center; }
-}
-@media (max-width:860px){
-  .reco-top{ grid-template-columns:1fr; min-height:0; }
-  /* 单列时 .rk-mids 高度由内容定，flex:1 会把两张中卡强行等高、截掉较长那张的评语 */
-  .rk-mid{ flex:none; gap:var(--s-4); padding:var(--s-4); }
-  .rk-mid__body{ padding:0; }
-  .rk-mid .rk-reason{ overflow:visible; }
-}
-@media (max-width:680px){
-  .rk-hero{ flex-direction:column; gap:var(--s-4); }
-  .rk-hero__title{ padding-right:0; }
-  .rk-hero .rk-num{ font-size:60px; top:12px; right:16px; }
-}
-
 /* ============================================================ 内联样式收编（T12）
    以下均由原静态内联 style 属性收编而成，声明逐字节保持原值，零像素改动。
-   .rk-hero__title/.rk-mid__title/.rk-mini__title 是本文件专属类名（未在别处出现），
-   三处原本相同的 cursor:pointer 内联合并到同一条规则；.rk-rating 同理合并两处
-   相同的 align-self:flex-start 内联（Rating.vue 单根组件，父级 class 落到其根
-   节点，scoped 属性选择器同样命中）。.hcard__title/.adder 是跨文件共用类名（分别
+   .hcard__title/.adder 是跨文件共用类名（分别
    见 primitives.css 与 WatchedTimeline.vue/Plan.vue），为避免误读为「全局改动」，
    改用独立的修饰类名（而非同名类里加声明），双重保险不影响其他实例。 */
-.rk-hero__title, .rk-mid__title, .rk-mini__title{ cursor:pointer; }
-.rk-hero :deep(.poster), .rk-mid :deep(.poster), .rk-mini :deep(.poster){ cursor:pointer; }
-.rk-rating{ align-self:flex-start; }
 .reco-empty-note{ color:var(--text-faint); padding:var(--s-4) var(--s-3); }
 .reco-error-note{ color:var(--rose); padding:0 var(--s-3) var(--s-4); }
 .plan-empty-note{ color:var(--text-faint); padding:0 var(--s-3); }

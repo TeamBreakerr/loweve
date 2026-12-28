@@ -45,7 +45,7 @@ onBeforeUnmount(() => observer?.disconnect());
 .recommendation-reason__preview { margin: 0; min-height: 0; flex: 0 1 auto; overflow: hidden; line-height: 1.5; overflow-wrap: anywhere; }
 /* 截断时末尾约一行渐隐成透明，给叠在上面的展开按钮让出位置 */
 .is-truncated .recommendation-reason__preview { -webkit-mask: linear-gradient(180deg, #000 calc(100% - 36px), transparent calc(100% - 20px)); mask: linear-gradient(180deg, #000 calc(100% - 36px), transparent calc(100% - 20px)); }
-.recommendation-reason__expand { position: absolute; left: 0; bottom: 0; border: 0; background: none; color: var(--game-accent, var(--rose)); font: inherit; font-size: 12px; padding: 2px 0; cursor: pointer; }
+.recommendation-reason__expand { position: absolute; left: 0; bottom: 0; border: 0; background: none; color: var(--rose); font: inherit; font-size: 12px; padding: 2px 0; cursor: pointer; }
 .recommendation-reason__expand:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .recommendation-reason__dialog { margin: auto; padding: 0; width: min(540px, calc(100vw - 32px)); max-height: 80dvh; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); color: var(--text); overflow: auto; }
 .recommendation-reason__dialog::backdrop { background: rgb(0 0 0 / 65%); backdrop-filter: blur(4px); }
